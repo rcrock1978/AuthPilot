@@ -1,0 +1,75 @@
+root = true
+
+# OS
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp
+
+# Editor
+.vscode/
+.idea/
+*.iml
+.fleet/
+
+# Logs
+*.log
+logs/
+
+# Secrets
+.env
+.env.*
+!.env.example
+**/secrets/
+*.pem
+*.key
+*.crt
+
+# Backend (Java/Maven)
+backend/target/
+backend/.gradle/
+backend/build/
+backend/*.class
+backend/*.jar
+backend/dependency-reduced-pom.xml
+
+# AI service (Python)
+ai-service/__pycache__/
+ai-service/.pytest_cache/
+ai-service/.ruff_cache/
+ai-service/.mypy_cache/
+ai-service/.venv/
+ai-service/venv/
+ai-service/dist/
+ai-service/build/
+ai-service/*.egg-info/
+ai-service/coverage/
+
+# Frontend (Node/Next)
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/dist/
+frontend/coverage/
+frontend/.turbo/
+frontend/.vercel/
+frontend/.tsbuildinfo
+frontend/next-env.d.ts
+
+# Terraform / Helm
+infra/terraform/.terraform/
+infra/terraform/*.tfstate*
+infra/terraform/*.tfvars
+infra/terraform/.terraform.lock.hcl
+infra/helm/authpilot/charts/
+
+# Tests / Coverage
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+
+# Generated
+**/*.generated.*
+**/openapi-generated.ts

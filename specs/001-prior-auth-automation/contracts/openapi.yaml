@@ -1,0 +1,469 @@
+openapi: 3.1.0
+info:
+  title: AuthPilot Prior Authorization API
+  version: 0.1.0
+  description: |
+    REST API for the AuthPilot prior-authorization automation platform.
+    Multi-tenant; all paths implicitly scoped to the caller's `tenant_id`
+    (enforced by row-level security). Optimistic concurrency uses the
+    `If-Match` header on state-changing endpoints and returns 409 on
+    version mismatch (FR-018).
+servers:
+  - url: https://api.authpilot.example.com
+    description: Production
+  - url: https://api.staging.authpilot.example.com
+    description: Staging
+security:
+  - oidc: []
+
+tags:
+  - name: Payer Rules
+  - name: Prior Authorizations
+  - name: Packets
+  - name: Narratives
+  - name: Submissions
+  - name: Appeals
+  - name: Worklist
+  - name: Notifications
+  - name: Webhooks
+
+paths:
+  /v1/payer-rules:
+    get:
+      tags: [Payer Rules]
+      summary: Search payer rules
+      parameters:
+        - in: query
+          name: payer_id
+          schema: { type: string }
+        - in: query
+          name: plan_id
+          schema: { type: string }
+        - in: query
+          name: cpt_code
+          schema: { type: string }
+        - in: query
+          name: status
+          schema: { type: string, enum: [active, pending_approval, archived] }
+      responses:
+        '200':
+          description: Matching rules
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PayerRule' }
+
+  /v1/payer-rules/{ruleId}/approvals:
+    post:
+      tags: [Payer Rules]
+      summary: Approve or reject a high-risk payer rule change
+      parameters:
+        - in: path
+          name: ruleId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [approved, rejected] }
+                notes: { type: string }
+      responses:
+        '200': { description: Decision recorded }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/prior-auths:
+    post:
+      tags: [Prior Authorizations]
+      summary: Create a prior auth (draft)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PriorAuthCreate' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PriorAuth' }
+
+  /v1/prior-auths/{paId}:
+    get:
+      tags: [Prior Authorizations]
+      parameters:
+        - in: path
+          name: paId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Prior auth detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PriorAuth' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/prior-auths/{paId}/assemble:
+    post:
+      tags: [Packets]
+      summary: Assemble a packet from the EHR
+      parameters:
+        - in: path
+          name: paId
+          required: true
+          schema: { type: string, format: uuid }
+        - in: header
+          name: If-Match
+          schema: { type: string }
+          description: Prior auth version for optimistic locking
+      responses:
+        '200':
+          description: Assembled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Packet' }
+        '409':
+          description: Version conflict (FR-018)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /v1/prior-auths/{paId}/narrative:
+    post:
+      tags: [Narratives]
+      summary: Draft a medical-necessity narrative
+      parameters:
+        - in: path
+          name: paId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '202':
+          description: Drafting started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PacketNarrative' }
+
+  /v1/narratives/{narrativeId}/decision:
+    post:
+      tags: [Narratives]
+      summary: Approve, reject, or request revision
+      parameters:
+        - in: path
+          name: narrativeId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [approved, rejected, revise] }
+                edited_text: { type: string }
+                comments: { type: string }
+      responses:
+        '200': { description: Recorded }
+
+  /v1/prior-auths/{paId}/submit:
+    post:
+      tags: [Submissions]
+      summary: Submit the assembled packet to the payer
+      parameters:
+        - in: path
+          name: paId
+          required: true
+          schema: { type: string, format: uuid }
+        - in: header
+          name: If-Match
+          schema: { type: string }
+      responses:
+        '202':
+          description: Submission accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Submission' }
+        '409':
+          description: Version conflict (FR-018)
+
+  /v1/prior-auths/{paId}/appeal:
+    post:
+      tags: [Appeals]
+      summary: Draft or submit an appeal
+      parameters:
+        - in: path
+          name: paId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [denial_reason]
+              properties:
+                denial_reason: { type: string }
+                submit: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Appeal (draft or submitted)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Appeal' }
+
+  /v1/worklist:
+    get:
+      tags: [Worklist]
+      summary: Prioritized PA worklist for the dashboard
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 50, maximum: 200 }
+      responses:
+        '200':
+          description: Worklist rows
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/WorklistItem' }
+
+  /v1/notifications:
+    get:
+      tags: [Notifications]
+      summary: In-app inbox
+      parameters:
+        - in: query
+          name: unread_only
+          schema: { type: boolean, default: true }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 50 }
+      responses:
+        '200':
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Notification' }
+
+  /v1/notifications/preferences:
+    put:
+      tags: [Notifications]
+      summary: Update per-category preferences (FR-016)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                type: object
+                required: [category, email_enabled, in_app_enabled]
+                properties:
+                  category: { $ref: '#/components/schemas/NotificationCategory' }
+                  email_enabled: { type: boolean }
+                  in_app_enabled: { type: boolean }
+      responses:
+        '200': { description: Saved }
+
+  /webhooks/clearinghouse:
+    post:
+      tags: [Webhooks]
+      summary: Inbound clearinghouse webhook (HMAC-signed)
+      security: []
+      parameters:
+        - in: header
+          name: X-Clearinghouse-Signature
+          required: true
+          schema: { type: string }
+        - in: header
+          name: X-Clearinghouse-Timestamp
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClearinghouseWebhook' }
+      responses:
+        '202': { description: Accepted }
+        '401': { description: Invalid signature }
+        '409': { description: Replay detected }
+
+components:
+  securitySchemes:
+    oidc:
+      type: openIdConnect
+      openIdConnectUrl: https://auth.authpilot.example.com/.well-known/openid-configuration
+
+  responses:
+    Forbidden:
+      description: Caller lacks the required role
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Resource not found in this tenant
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    PayerRule:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        payer_id: { type: string }
+        plan_id: { type: string }
+        cpt_code: { type: string }
+        pa_required: { type: boolean }
+        document_checklist:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              label: { type: string }
+              optional: { type: boolean }
+        medical_necessity_criteria: { type: string }
+        submission_method: { type: string, enum: [clearinghouse_rest, fax] }
+        turnaround_days: { type: integer }
+        version: { type: integer }
+        status: { type: string, enum: [active, pending_approval, archived] }
+
+    PriorAuth:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        patient_fhir_id: { type: string }
+        payer_id: { type: string }
+        plan_id: { type: string }
+        cpt_code: { type: string }
+        status: { $ref: '#/components/schemas/PriorAuthStatus' }
+        version: { type: integer }
+        created_at: { type: string, format: date-time }
+
+    PriorAuthCreate:
+      type: object
+      required: [patient_fhir_id, payer_id, plan_id, cpt_code]
+      properties:
+        patient_fhir_id: { type: string }
+        payer_id: { type: string }
+        plan_id: { type: string }
+        cpt_code: { type: string }
+        provider_id: { type: string, format: uuid }
+
+    PriorAuthStatus:
+      type: string
+      enum: [draft, assembling, assembled, gap_blocked, submitted, in_review, approved, denied, appealed, appeal_approved, appeal_denied, withdrawn, closed]
+
+    Packet:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        prior_auth_id: { type: string, format: uuid }
+        gap_status: { type: string, enum: [none, has_gaps, blocked] }
+        gap_report:
+          type: array
+          items:
+            type: object
+            properties:
+              requirement_code: { type: string }
+              reason: { type: string }
+
+    PacketNarrative:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        packet_id: { type: string, format: uuid }
+        status: { type: string, enum: [drafting, awaiting_review, approved, rejected, revising] }
+        draft_text: { type: string }
+        cited_chunks:
+          type: array
+          items:
+            type: object
+            properties:
+              chunk_id: { type: string, format: uuid }
+              source: { type: string }
+              score: { type: number }
+        eval_scores:
+          type: object
+          properties:
+            groundedness: { type: number }
+            faithfulness: { type: number }
+            relevance: { type: number }
+
+    Submission:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        prior_auth_id: { type: string, format: uuid }
+        channel: { type: string, enum: [clearinghouse_rest, fax] }
+        clearinghouse_reference: { type: string }
+        submitted_at: { type: string, format: date-time }
+
+    Appeal:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        prior_auth_id: { type: string, format: uuid }
+        status: { type: string, enum: [drafting, awaiting_review, submitted, approved, denied, withdrawn] }
+        draft_letter: { type: string }
+        denial_reason: { type: string }
+
+    WorklistItem:
+      type: object
+      properties:
+        prior_auth_id: { type: string, format: uuid }
+        payer_id: { type: string }
+        cpt_code: { type: string }
+        status: { $ref: '#/components/schemas/PriorAuthStatus' }
+        age_days: { type: integer }
+        sla_state: { type: string, enum: [on_track, warn, breach] }
+        sla_remaining_days: { type: integer }
+
+    Notification:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        category: { $ref: '#/components/schemas/NotificationCategory' }
+        subject: { type: string }
+        body: { type: string }
+        prior_auth_id: { type: string, format: uuid }
+        sent_at: { type: string, format: date-time }
+        read_at: { type: string, format: date-time, nullable: true }
+
+    NotificationCategory:
+      type: string
+      enum: [sla_warning, sla_breach, status_change, gap_blocked, appeal_prompt, rule_pending_approval]
+
+    ClearinghouseWebhook:
+      type: object
+      required: [clearinghouse_reference, raw_status, occurred_at]
+      properties:
+        clearinghouse_reference: { type: string }
+        raw_status: { type: string }
+        mapped_status: { type: string, enum: [in_review, approved, denied, additional_info_required] }
+        occurred_at: { type: string, format: date-time }
+        nonce: { type: string }
+
+    Error:
+      type: object
+      properties:
+        code: { type: string, example: pa_version_mismatch }
+        message: { type: string }
+        trace_id: { type: string }

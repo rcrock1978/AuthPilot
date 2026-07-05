@@ -1,0 +1,17 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/authpilot}
+    username: ${DB_USER:authpilot}
+    password: ${DB_PASSWORD:authpilot}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
+authpilot:
+  clearinghouse:
+    mode: stub
+  ai-service:
+    base-url: http://localhost:8081
+    internal-token: test-internal-token
+  oidc:
+    issuer: https://auth.test.example.com

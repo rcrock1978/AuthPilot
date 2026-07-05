@@ -1,0 +1,10 @@
+backend:
+  max_connections: 50
+  statement_timeout_ms: 400
+  p95_read_ms: 200
+
+ai_service:
+  first_token_p95_ms: 1500
+
+frontend:
+  dashboard_lcp_p95_ms: 2000

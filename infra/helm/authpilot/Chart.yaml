@@ -1,0 +1,13 @@
+apiVersion: v2
+name: authpilot
+description: AuthPilot prior-authorization automation platform
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - healthcare
+  - prior-authorization
+  - ai
+maintainers:
+  - name: AuthPilot
+    email: ops@authpilot.example.com

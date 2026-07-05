@@ -1,0 +1,80 @@
+nameOverride: authpilot
+
+backend:
+  image:
+    repository: authpilot/backend
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  replicaCount: 2
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2
+      memory: 4Gi
+  env:
+    DB_URL: jdbc:postgresql://postgres:5432/authpilot
+    DB_USER: authpilot
+    DB_PASSWORD_SECRET: authpilot-db-password
+    AZURE_SERVICEBUS_CONNECTION_STRING_SECRET: authpilot-sb-connection
+    AI_SERVICE_URL: http://ai-service:8081
+    AI_SERVICE_INTERNAL_TOKEN_SECRET: authpilot-ai-internal
+    CLEARINGHOUSE_URL: https://clearinghouse.example.com
+    CLEARINGHOUSE_SHARED_SECRET_SECRET: authpilot-clearinghouse
+    OIDC_ISSUER: https://auth.authpilot.example.com
+  service:
+    port: 8080
+
+ai-service:
+  image:
+    repository: authpilot/ai-service
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  replicaCount: 2
+  resources:
+    requests:
+      cpu: 1
+      memory: 2Gi
+    limits:
+      cpu: 4
+      memory: 8Gi
+  env:
+    DB_URL: postgresql://authpilot:authpilot@postgres:5432/authpilot
+    AZURE_OPENAI_ENDPOINT: https://example.openai.azure.com
+    AZURE_OPENAI_API_KEY_SECRET: authpilot-openai-key
+    AZURE_OPENAI_EMBED_DEPLOYMENT: text-embedding-3-small
+  service:
+    port: 8081
+
+frontend:
+  image:
+    repository: authpilot/frontend
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  replicaCount: 2
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  env:
+    NEXT_PUBLIC_API_BASE: https://api.authpilot.example.com
+  service:
+    port: 3000
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations: {}
+  hosts:
+    - host: app.authpilot.example.com
+      paths:
+        - path: /
+          service: frontend
+    - host: api.authpilot.example.com
+      paths:
+        - path: /
+          service: backend

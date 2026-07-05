@@ -1,0 +1,30 @@
+spring:
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/authpilot}
+    username: ${DB_USER:authpilot}
+    password: ${DB_PASSWORD:authpilot}
+
+authpilot:
+  clearinghouse:
+    mode: stub
+    base-url: http://localhost:8088
+    shared-secret: dev-stub-secret
+    poll-interval-ms: 60000
+  ai-service:
+    base-url: ${AI_SERVICE_URL:http://localhost:8081}
+    internal-token: dev-internal-token
+  oidc:
+    issuer: ${OIDC_ISSUER:https://auth.authpilot.example.com}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+
+logging:
+  level:
+    com.authpilot: DEBUG
